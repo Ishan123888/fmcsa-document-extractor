@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FMCSA Register Extractor</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        :root {
+            --bg: #0a0c12;
+            --surface: #111318;
+            --surface2: #181c25;
+            --surface3: #1e2230;
+            --border: rgba(255, 255, 255, 0.06);
+            --border2: rgba(255, 255, 255, 0.11);
+            --accent: #4f7cff;
+            --accent-dim: rgba(79, 124, 255, 0.13);
+            --accent-bright: #7da2ff;
+            --success: #1db96a;
+            --success-dim: rgba(29, 185, 106, 0.11);
+            --warn: #f5a623;
+            --danger: #e05252;
+            --text: #dde3ef;
+            --text2: #8a94a8;
+            --text3: #434d5e;
+            --radius: 8px;
+            --radius-sm: 5px;
+            --font: 'IBM Plex Sans', sans-serif;
+            --mono: 'IBM Plex Mono', monospace;
+            --sidebar: 300px;
+            --tr: 0.18s ease;
+        }
+
+        *,
+        *::before,
+        *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(10, 12, 18, 0.95);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 18px;
+            height: 52px;
+            gap: 10px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-shrink: 0;
+        }
+
+        .brand-icon {
+            width: 30px;
+            height: 30px;
+            background: var(--accent);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--mono);
+            font-weight: 600;
+            font-size: 10px;
+            color: #fff;
+            letter-spacing: 0.3px;
+        }
+
+        .brand-name {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .brand-tag {
+            font-size: 10px;
+            color: var(--text3);
+            display: none;
+        }
+
+        @media(min-width:480px) {
+            .brand-tag {
+                display: block;
+            }
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 7px 12px;
+            border-radius: var(--radius-sm);
+            font-family: var(--font);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all var(--tr);
+            border: none;
+            white-space: nowrap;
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .btn-ghost {
+            background: transparent;
+            border: 1px solid var(--border2);
+            color: var(--text2);
+        }
+
+        .btn-ghost:hover {
+            background: var(--surface2);
+            color: var(--text);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #3a68f0;
+            transform: translateY(-1px);
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: #fff;
+        }
+
+        .btn-success:hover {
+            background: #17a55e;
+            transform: translateY(-1px);
+        }
+
+        .btn-sm {
+            padding: 5px 9px;
+            font-size: 11px;
+        }
+
+        .tgl {
+            background: transparent;
+            border: 1px solid var(--border2);
+            border-radius: var(--radius-sm);
+            color: var(--text2);
+            padding: 6px 8px;
+            cursor: pointer;
+            font-size: 15px;
+            transition: all var(--tr);
+            display: flex;
+            align-items: center;
+        }
+
+        .tgl:hover {
+            background: var(--surface2);
+            color: var(--text);
+        }
+
+        .app {
+            display: flex;
+            height: calc(100vh - 52px);
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: var(--sidebar);
+            flex-shrink: 0;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            overflow-x: hidden;
+            transition: transform var(--tr), width var(--tr);
+            z-index: 50;
+        }
+
+        .sidebar.collapsed {
+            width: 0;
+            overflow: hidden;
+            border-right: none;
+        }
+
+        @media(max-width:768px) {
+            .sidebar {
+                position: fixed;
+                top: 52px;
+                left: 0;
+                width: 100vw;
+                max-width: 320px;
+                height: calc(100vh - 52px);
+                transform: translateX(-100%);
+                box-shadow: 6px 0 30px rgba(0, 0, 0, 0.6);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .sidebar.collapsed {
+                transform: translateX(-100%);
+                max-width: 320px;
+                border-right: 1px solid var(--border);
+            }
+
+            .main {
+                width: 100% !important;
+            }
+
+            .overlay {
+                display: block;
+            }
+        }
+
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 52px 0 0 0;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 40;
+        }
+
+        .sb-sec {
+            padding: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .sb-label {
+            font-family: var(--mono);
+            font-size: 9px;
+            font-weight: 500;
+            color: var(--text3);
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .file-tabs {
+            display: flex;
+            border: 1px solid var(--border2);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+
+        .ftab {
+            flex: 1;
+            padding: 7px 4px;
+            text-align: center;
+            font-family: var(--mono);
+            font-size: 10px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.14s;
+            background: transparent;
+            border: none;
+            color: var(--text3);
+            letter-spacing: 0.4px;
+        }
+
+        .ftab.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .ftab:not(.active):hover {
+            background: var(--surface2);
+            color: var(--text2);
+        }
+
+        .upload-zone {
+            position: relative;
+            border: 1.5px dashed var(--border2);
+            border-radius: var(--radius);
+            padding: 20px 14px;
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--tr);
+        }
+
+        .upload-zone:hover,
+        .upload-zone.drag-over {
+            border-color: var(--accent);
+            background: var(--accent-dim);
+        }
+
+        .upload-zone input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+
+        .upload-icon {
+            font-size: 24px;
+            margin-bottom: 7px;
+            display: block;
+        }
+
+        .upload-text {
+            font-size: 12px;
+            color: var(--text2);
+            line-height: 1.5;
+        }
+
+        .upload-text strong {
+            color: var(--accent-bright);
+            font-weight: 600;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .file-badge {
+            display: none;
+            margin-top: 9px;
+            padding: 7px 10px;
+            background: var(--success-dim);
+            border: 1px solid rgba(29, 185, 106, 0.22);
+            border-radius: var(--radius-sm);
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--success);
+            word-break: break-all;
+        }
+
+        .cat-list {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .cat-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 7px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: background var(--tr);
+        }
+
+        .cat-item:hover {
+            background: var(--surface2);
+        }
+
+        .cat-item input[type=checkbox] {
+            accent-color: var(--accent);
+            width: 13px;
+            height: 13px;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .cat-item label {
+            font-size: 11px;
+            color: var(--text2);
+            cursor: pointer;
+            flex: 1;
+            line-height: 1.3;
+        }
+
+        .cat-count {
+            font-family: var(--mono);
+            font-size: 9px;
+            background: var(--accent-dim);
+            color: var(--accent-bright);
+            padding: 1px 5px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+
+        .cat-empty {
+            font-size: 11px;
+            color: var(--text3);
+            padding: 7px;
+        }
+
+        .sb-bottom {
+            padding: 14px;
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            border-top: 1px solid var(--border);
+        }
+
+        .prog-wrap {
+            display: none;
+            margin-bottom: 2px;
+        }
+
+        .prog-track {
+            height: 2px;
+            background: var(--surface3);
+            border-radius: 1px;
+            overflow: hidden;
+        }
+
+        .prog-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 1px;
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .status-txt {
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--text3);
+            margin-top: 5px;
+            min-height: 14px;
+        }
+
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .stats-bar {
+            display: flex;
+            align-items: stretch;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .stats-bar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .stat-item {
+            flex: 1;
+            min-width: 85px;
+            padding: 10px 14px;
+            text-align: center;
+            border-right: 1px solid var(--border);
+        }
+
+        .stat-item:last-child {
+            border-right: none;
+        }
+
+        .stat-num {
+            font-family: var(--mono);
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--accent-bright);
+            line-height: 1.2;
+        }
+
+        .stat-lbl {
+            font-size: 10px;
+            color: var(--text3);
+            margin-top: 2px;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 9px 14px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+
+        .search-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 150px;
+        }
+
+        .search-ic {
+            position: absolute;
+            left: 9px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text3);
+            font-size: 13px;
+            pointer-events: none;
+        }
+
+        .search-inp {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 7px 10px 7px 28px;
+            color: var(--text);
+            font-family: var(--font);
+            font-size: 12px;
+            outline: none;
+            transition: border-color var(--tr);
+        }
+
+        .search-inp:focus {
+            border-color: var(--accent);
+        }
+
+        .search-inp::placeholder {
+            color: var(--text3);
+        }
+
+        .fsel {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 7px 9px;
+            color: var(--text2);
+            font-family: var(--font);
+            font-size: 11px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .fsel:focus {
+            border-color: var(--accent);
+        }
+
+        .res-cnt {
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--text3);
+            white-space: nowrap;
+        }
+
+        .tbl-wrap {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: var(--surface);
+            padding: 9px 12px;
+            text-align: left;
+            font-family: var(--mono);
+            font-size: 9px;
+            font-weight: 500;
+            color: var(--text3);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+            user-select: none;
+            cursor: pointer;
+            transition: color var(--tr);
+        }
+
+        thead th:hover {
+            color: var(--accent-bright);
+        }
+
+        thead th.asc::after {
+            content: ' ↑';
+            color: var(--accent-bright);
+        }
+
+        thead th.desc::after {
+            content: ' ↓';
+            color: var(--accent-bright);
+        }
+
+        tbody tr {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+            transition: background var(--tr);
+        }
+
+        tbody tr:hover {
+            background: rgba(79, 124, 255, 0.04);
+        }
+
+        tbody td {
+            padding: 9px 12px;
+            color: var(--text);
+            vertical-align: top;
+            line-height: 1.5;
+        }
+
+        .td-id {
+            font-family: var(--mono);
+            font-weight: 600;
+            color: var(--accent-bright);
+            white-space: nowrap;
+            font-size: 11px;
+        }
+
+        .td-name {
+            min-width: 130px;
+            font-weight: 500;
+        }
+
+        .td-date {
+            white-space: nowrap;
+            color: var(--text2);
+            font-size: 10px;
+            font-family: var(--mono);
+        }
+
+        .td-off {
+            min-width: 120px;
+            color: var(--text2);
+        }
+
+        .td-ph {
+            white-space: nowrap;
+            font-family: var(--mono);
+            font-size: 10px;
+            color: var(--success);
+        }
+
+        .td-ph.empty {
+            color: var(--text3);
+        }
+
+        .td-addr {
+            min-width: 150px;
+            max-width: 220px;
+            font-size: 10px;
+            color: var(--text2);
+            line-height: 1.4;
+        }
+
+        .td-state {
+            white-space: nowrap;
+        }
+
+        .st-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-family: var(--mono);
+            font-size: 10px;
+            font-weight: 700;
+            background: rgba(245, 166, 35, 0.14);
+            color: #f5c842;
+            border: 1px solid rgba(245, 166, 35, 0.28);
+            letter-spacing: 0.5px;
+            min-width: 30px;
+            text-align: center;
+        }
+
+        .st-badge.empty {
+            background: transparent;
+            color: var(--text3);
+            border-color: var(--border);
+            font-weight: 400;
+            font-size: 9px;
+        }
+
+        .cat-tag {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-family: var(--mono);
+            font-size: 9px;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+            border: 1px solid;
+            white-space: normal;
+            max-width: 160px;
+            line-height: 1.3;
+        }
+
+        .ct-broker {
+            background: rgba(168, 85, 247, 0.11);
+            color: #c084fc;
+            border-color: rgba(168, 85, 247, 0.22);
+        }
+
+        .ct-freight {
+            background: rgba(245, 158, 11, 0.11);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.22);
+        }
+
+        .ct-passenger {
+            background: rgba(29, 185, 106, 0.11);
+            color: #4ade80;
+            border-color: rgba(29, 185, 106, 0.22);
+        }
+
+        .ct-enterprise {
+            background: rgba(239, 68, 68, 0.11);
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.22);
+        }
+
+        .ct-property {
+            background: rgba(79, 124, 255, 0.11);
+            color: var(--accent-bright);
+            border-color: rgba(79, 124, 255, 0.22);
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 20px;
+            text-align: center;
+            color: var(--text3);
+        }
+
+        .empty-icon {
+            font-size: 44px;
+            margin-bottom: 14px;
+            opacity: 0.45;
+        }
+
+        .empty-title {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text2);
+            margin-bottom: 7px;
+        }
+
+        .empty-sub {
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .mob-export {
+            display: none;
+            padding: 9px 14px;
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+        }
+
+        @media(max-width:768px) {
+            .mob-export.vis {
+                display: block;
+            }
+        }
+
+        .fab {
+            display: none;
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            z-index: 200;
+            width: 46px;
+            height: 46px;
+            background: var(--accent);
+            border: none;
+            border-radius: 50%;
+            color: #fff;
+            font-size: 20px;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 18px rgba(79, 124, 255, 0.45);
+            transition: all var(--tr);
+        }
+
+        .fab:hover {
+            background: #3a68f0;
+            transform: scale(1.06);
+        }
+
+        @media(max-width:768px) {
+            .fab {
+                display: flex;
+            }
+
+            .dsk-tgl {
+                display: none !important;
+            }
+        }
+
+        ::-webkit-scrollbar {
+            width: 3px;
+            height: 3px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--surface3);
+            border-radius: 2px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 72px;
+            right: 18px;
+            z-index: 300;
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: var(--radius);
+            padding: 11px 14px;
+            font-size: 12px;
+            color: var(--text);
+            max-width: 260px;
+            transform: translateY(90px);
+            opacity: 0;
+            transition: all 0.28s ease;
+            box-shadow: 0 6px 28px rgba(0, 0, 0, 0.45);
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.ok {
+            border-color: rgba(29, 185, 106, 0.38);
+        }
+
+        .toast.err {
+            border-color: rgba(224, 82, 82, 0.38);
+        }
+
+        .spin {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: sp 0.65s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        @keyframes sp {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        mark {
+            background: rgba(245, 166, 35, 0.28);
+            color: inherit;
+            border-radius: 2px;
+            padding: 0 1px;
+        }
+
+        @media(max-width:600px) {
+
+            .c-off,
+            .c-addr {
+                display: none;
+            }
+
+            .stat-item {
+                min-width: 75px;
+                padding: 9px 10px;
+            }
+
+            .stat-num {
+                font-size: 17px;
+            }
+        }
+
+        select option {
+            background: var(--surface2);
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="topbar">
+        <div class="brand">
+            <button class="tgl dsk-tgl" id="dskTgl" onclick="toggleSidebar()">&#9776;</button>
+            <div class="brand-icon">DOT</div>
+            <div>
+                <div class="brand-name">FMCSA Extractor</div>
+                <div class="brand-tag">TXT &amp; PDF &rarr; Excel</div>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <button class="btn btn-ghost btn-sm" id="expBtnTop" onclick="dlExcel()" style="display:none">&#8595; Export
+                Excel</button>
+        </div>
+    </nav>
+    <div class="overlay" id="overlay" onclick="closeSb()"></div>
+    <div class="app">
+        <aside class="sidebar" id="sidebar">
+            <div class="sb-sec">
+                <div class="sb-label">01 &mdash; File Type</div>
+                <div class="file-tabs">
+                    <button class="ftab active" id="tabTxt" onclick="switchMode('txt')">&#128196; TXT</button>
+                    <button class="ftab" id="tabPdf" onclick="switchMode('pdf')">&#128209; PDF</button>
+                </div>
+                <div id="txtUp">
+                    <div class="upload-zone" id="uzTxt">
+                        <input type="file" accept=".txt" id="txtIn">
+                        <span class="upload-icon">&#128196;</span>
+                        <div class="upload-text"><strong>Drop TXT here</strong>or click to browse<br><span
+                                style="font-size:10px;color:var(--text3)">FMCSA MC Register .txt</span></div>
+                    </div>
+                    <div class="file-badge" id="badgeTxt"></div>
+                </div>
+                <div id="pdfUp" style="display:none">
+                    <div class="upload-zone" id="uzPdf">
+                        <input type="file" accept=".pdf" id="pdfIn">
+                        <span class="upload-icon">&#128209;</span>
+                        <div class="upload-text"><strong>Drop PDF here</strong>or click to browse<br><span
+                                style="font-size:10px;color:var(--text3)">FMCSA Register .pdf</span></div>
+                    </div>
+                    <div class="file-badge" id="badgePdf"></div>
+                </div>
+            </div>
+            <div class="sb-sec" style="flex:1">
+                <div class="sb-label">02 &mdash; Categories</div>
+                <div class="cat-list" id="catList">
+                    <div class="cat-empty">Upload a file to see categories</div>
+                </div>
+            </div>
+            <div class="sb-bottom">
+                <div class="prog-wrap" id="progWrap">
+                    <div class="prog-track">
+                        <div class="prog-fill" id="progFill"></div>
+                    </div>
+                    <div class="status-txt" id="statTxt">Ready</div>
+                </div>
+                <button class="btn btn-primary" id="extBtn" disabled onclick="extractData()"
+                    style="width:100%;justify-content:center">&#9658; &nbsp;Extract Data</button>
+                <button class="btn btn-success" id="expBtn" onclick="dlExcel()"
+                    style="width:100%;justify-content:center;display:none">&#8595; &nbsp;Download Excel</button>
+            </div>
+        </aside>
+
+        <main class="main">
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <div class="stat-num" id="sTotal">0</div>
+                    <div class="stat-lbl">Carriers</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-num" id="sCats">0</div>
+                    <div class="stat-lbl">Categories</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-num" id="sPhone">0</div>
+                    <div class="stat-lbl">With Phone</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-num" id="sShow">0</div>
+                    <div class="stat-lbl">Showing</div>
+                </div>
+            </div>
+            <div class="toolbar">
+                <div class="search-wrap">
+                    <span class="search-ic">&#128269;</span>
+                    <input type="text" class="search-inp" id="srch" placeholder="Search ID, company, state, phone..."
+                        oninput="doFilter()">
+                </div>
+                <select class="fsel" id="catSel" onchange="doFilter()">
+                    <option value="">All Categories</option>
+                </select>
+                <select class="fsel" id="stSel" onchange="doFilter()">
+                    <option value="">All States</option>
+                </select>
+                <button class="btn btn-ghost btn-sm" onclick="clearF()">Clear</button>
+                <span class="res-cnt" id="resCnt"></span>
+            </div>
+            <div class="tbl-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th onclick="srtBy('id')">ID / MC#</th>
+                            <th onclick="srtBy('name')">Legal Name</th>
+                            <th onclick="srtBy('date')">Filing Date</th>
+                            <th onclick="srtBy('officer')" class="c-off">Officer</th>
+                            <th onclick="srtBy('phone')">Phone</th>
+                            <th class="c-addr">Address</th>
+                            <th onclick="srtBy('state')">State</th>
+                            <th onclick="srtBy('category')">Category</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tBody">
+                        <tr>
+                            <td colspan="8">
+                                <div class="empty-state">
+                                    <div class="empty-icon">&#128203;</div>
+                                    <div class="empty-title">No data yet</div>
+                                    <div class="empty-sub">Upload a TXT or PDF file and click Extract Data.</div>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mob-export" id="mobExp">
+                <button class="btn btn-success" onclick="dlExcel()" style="width:100%;justify-content:center">&#8595;
+                    Download Excel</button>
+            </div>
+        </main>
+    </div>
+    <button class="fab" onclick="toggleSidebar()">&#9776;</button>
+    <div class="toast" id="toast"></div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        var allData = [], filteredData = [], txtFile = null, pdfFile = null, mode = 'txt', srtCol = null, srtDir = 1, busy = false, sbOpen = true;
+
+        var US_ST = new Set(['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'DC', 'PR', 'VI', 'GU', 'AS', 'MP']);
+
+        function stateFrom(addr) {
+            if (!addr) return '';
+            var a = addr.replace(/\s+(?:US|USA)\s*$/i, '').trim();
+            var pats = [
+                /,\s*([A-Z]{2})\s+\d{5}(?:-\d{4})?\b/,
+                /,\s*([A-Z]{2})\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/,
+                /,\s*([A-Z]{2})\s+[A-Za-z]/,
+                /\b([A-Z]{2})\s+\d{5}(?:-\d{4})?\b/,
+                /\b([A-Z]{2})\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/,
+                /,\s*([A-Z]{2})\s*$/,
+                /\b([A-Z]{2})\s*$/
+            ];
+            for (var i = 0; i < pats.length; i++) { var m = a.match(pats[i]); if (m && m[1]) return m[1]; }
+            return '';
+        }
+        function zipFrom(addr) {
+            if (!addr) return '';
+            var a = addr.replace(/\s+(?:US|USA)\s*$/i, '').trim();
+            var m = a.match(/\b(\d{5}(?:-\d{4})?|\d[A-Z]\d\s?\d[A-Z]\d)\b/i);
+            return m ? m[1] : '';
+        }
+
+        function applyStateZip(rec, src) {
+            var text = (src || rec.address || '').replace(/\s+/g, ' ').trim();
+            if (!text) return;
+
+            var m1 = text.match(/,\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\s*$/);
+            var m2 = text.match(/,\s*([A-Z]{2})\s+([A-Z]\d[A-Z]\s?\d[A-Z]\d)\s*$/i);
+            var m2b = text.match(/,\s*([A-Z]{2})\s+[A-Za-z]/);
+            var m3 = text.match(/\b([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\b/);
+            var m4 = text.match(/\b([A-Z]{2})\s+([A-Z]\d[A-Z]\s?\d[A-Z]\d)\b/i);
+
+            if (m1) {
+                rec.state = m1[1];
+                rec.zip = m1[2];
+                return;
+            }
+            if (m2) {
+                rec.state = m2[1].toUpperCase();
+                rec.zip = m2[2].toUpperCase();
+                return;
+            }
+            if (m2b) {
+                rec.state = m2b[1].toUpperCase();
+                return;
+            }
+            if (m3) {
+                rec.state = m3[1];
+                rec.zip = m3[2];
+                return;
+            }
+            if (m4) {
+                rec.state = m4[1].toUpperCase();
+                rec.zip = m4[2].toUpperCase();
+                return;
+            }
+
+            if (!rec.state) rec.state = stateFrom(text);
+            if (!rec.zip) rec.zip = zipFrom(text);
+        }
+
+        function resolvedState(rec) {
+            var st = rec && rec.state ? String(rec.state).trim().toUpperCase() : '';
+            if (st) return st;
+            var tmp = { state: '', zip: '' };
+            applyStateZip(tmp, rec && rec.address ? rec.address : '');
+            return tmp.state ? String(tmp.state).trim().toUpperCase() : '';
+        }
+
+        function switchMode(m) {
+            mode = m;
+            document.getElementById('tabTxt').className = 'ftab' + (m === 'txt' ? ' active' : '');
+            document.getElementById('tabPdf').className = 'ftab' + (m === 'pdf' ? ' active' : '');
+            document.getElementById('txtUp').style.display = m === 'txt' ? '' : 'none';
+            document.getElementById('pdfUp').style.display = m === 'pdf' ? '' : 'none';
+            document.getElementById('extBtn').disabled = !(m === 'txt' ? txtFile : pdfFile);
+        }
+
+        function toggleSidebar() {
+            var sb = document.getElementById('sidebar'), ov = document.getElementById('overlay'), mob = window.innerWidth <= 768;
+            if (mob) { var open = sb.classList.contains('open'); if (open) { sb.classList.remove('open'); ov.style.display = 'none'; } else { sb.classList.remove('collapsed'); sb.classList.add('open'); ov.style.display = 'block'; } }
+            else { sbOpen = !sbOpen; sb.classList.toggle('collapsed', !sbOpen); }
+        }
+        function closeSb() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('overlay').style.display = 'none'; }
+
+        function setupDrop(zoneId, inputId, handler) {
+            var z = document.getElementById(zoneId);
+            z.addEventListener('dragover', function (e) { e.preventDefault(); z.classList.add('drag-over'); });
+            z.addEventListener('dragleave', function () { z.classList.remove('drag-over'); });
+            z.addEventListener('drop', function (e) { e.preventDefault(); z.classList.remove('drag-over'); var f = e.dataTransfer.files[0]; if (f) handler(f); });
+            document.getElementById(inputId).addEventListener('change', function (e) { if (e.target.files[0]) handler(e.target.files[0]); });
+        }
+        setupDrop('uzTxt', 'txtIn', function (f) { txtFile = f; showBadge('badgeTxt', f); if (mode === 'txt') document.getElementById('extBtn').disabled = false; setSt('File ready — click Extract'); });
+        setupDrop('uzPdf', 'pdfIn', function (f) { pdfFile = f; showBadge('badgePdf', f); if (mode === 'pdf') document.getElementById('extBtn').disabled = false; setSt('File ready — click Extract'); });
+        function showBadge(id, f) { var b = document.getElementById(id); b.style.display = 'block'; b.textContent = 'OK ' + f.name + ' (' + (f.size / 1024).toFixed(0) + ' KB)'; }
+
+        async function extractData() {
+            if (busy) return;
+            if (mode === 'txt' && !txtFile) return;
+            if (mode === 'pdf' && !pdfFile) return;
+            busy = true; allData = [];
+            var btn = document.getElementById('extBtn');
+            btn.disabled = true; btn.innerHTML = '<span class="spin"></span> &nbsp;Processing...';
+            document.getElementById('progWrap').style.display = 'block';
+            document.getElementById('expBtn').style.display = 'none';
+            document.getElementById('expBtnTop').style.display = 'none';
+            document.getElementById('mobExp').classList.remove('vis');
+            setP(5);
+            try {
+                if (mode === 'txt') await parseTxt();
+                else await parsePdf();
+                allData.forEach(function (r) {
+                    applyStateZip(r, r.address);
+                });
+                var seen = new Set();
+                allData = allData.filter(function (r) { var k = r.id + '|' + r.category + '|' + r.name; if (seen.has(k)) return false; seen.add(k); return true; });
+                var counts = {}; allData.forEach(function (r) { counts[r.category] = (counts[r.category] || 0) + 1; });
+                buildCatUI(Object.keys(counts)); updateCatCounts(counts);
+                buildStFilter();
+                filteredData = allData.slice(); renderTbl(filteredData); updStats(filteredData);
+                setP(100); setSt('Done: ' + allData.length + ' records');
+                document.getElementById('expBtn').style.display = 'flex';
+                document.getElementById('expBtnTop').style.display = 'inline-flex';
+                document.getElementById('mobExp').classList.add('vis');
+                toast2('Extracted ' + allData.length + ' carrier records', 'ok');
+            } catch (e) { setSt('Error: ' + e.message); toast2('Failed: ' + e.message, 'err'); console.error(e); }
+            btn.disabled = false; btn.innerHTML = '&#9658; &nbsp;Extract Data'; busy = false;
+        }
+
+        function buildStFilter() {
+            var s = new Set(); allData.forEach(function (r) { var st = resolvedState(r); if (st) s.add(st); });
+            document.getElementById('stSel').innerHTML = '<option value="">All States</option>' + Array.from(s).sort().map(function (x) { return '<option value="' + x + '">' + x + '</option>'; }).join('');
+        }
+
+        /* ════ TXT PARSER ════ */
+        async function parseTxt() {
+            setSt('Reading TXT...');
+            var text = await txtFile.text();
+            var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); });
+            var n = lines.length, i = 0, pendCat = '';
+            while (i < n) {
+                var line = lines[i];
+                if (isTxtCat(line)) { pendCat = line; i++; continue; }
+                if (/^M[CX]-\d+/.test(line)) {
+                    var rec = { id: line, name: '', date: '', officer: '', phone: '', address: '', city: '', state: '', zip: '', category: pendCat || 'Unknown' };
+                    i++;
+                    if (i < n && /^\d{2}\/\d{2}\/\d{4}$/.test(lines[i])) { rec.date = lines[i]; i++; }
+                    if (i < n && lines[i] && lines[i].length > 1 && !/^\d/.test(lines[i])) { rec.name = lines[i]; i++; }
+                    var street = '';
+                    if (i < n && lines[i] && !/^Phone:|^Fax:/.test(lines[i]) && !/^.+,\s*[A-Z]{2}\s+\d{5}/.test(lines[i])) { street = lines[i]; i++; }
+                    if (i < n) {
+                        var lm = lines[i].match(/^(.+),\s*([A-Z]{2})\s+(\d{5})/);
+                        if (lm) { rec.city = lm[1].trim(); rec.state = lm[2]; rec.zip = lm[3]; rec.address = (street ? street + ', ' : '') + lines[i]; i++; }
+                        else if (street) rec.address = street;
+                    }
+                    while (i < n && !lines[i]) i++;
+                    if (i < n && lines[i] && !/^Phone:|^Fax:|^M[CX]-/.test(lines[i]) && !isTxtCat(lines[i])) { rec.officer = lines[i]; i++; }
+                    var safe = 0;
+                    while (i < n && safe < 4 && !/^Phone:/.test(lines[i]) && !isTxtCat(lines[i]) && !/^M[CX]-/.test(lines[i])) { i++; safe++; }
+                    if (i < n && /^Phone:/.test(lines[i])) {
+                        var pm = lines[i].match(/Phone:\s*(.+)/);
+                        if (pm) { var raw = pm[1].trim(); if (raw && raw !== 'n/a') { var d = raw.replace(/\D/g, ''); rec.phone = d.length === 10 ? '(' + d.substr(0, 3) + ') ' + d.substr(3, 3) + '-' + d.substr(6) : raw; } }
+                        i++;
+                    }
+                    if (i < n && /^Fax:/.test(lines[i])) i++;
+                    allData.push(rec); setP(5 + (i / n) * 90);
+                } else i++;
+            }
+        }
+        function isTxtCat(s) { if (!s) return false; var u = s.toUpperCase(); return u.startsWith('INTERSTATE') || u.startsWith('BROKER') || u.startsWith('INTRASTATE') || u.includes('COMMON CARRIER') || u.includes('CONTRACT CARRIER'); }
+
+        /* ════ PDF PARSER V3 ════ */
+        var PDF_CATS = ['BROKER OF HOUSEHOLD GOODS', 'BROKER OF PROPERTY', 'ENTERPRISE MOTOR CARRIER', 'FREIGHT FORWARDER OF HOUSEHOLD GOODS', 'FREIGHT FORWARDER OF PROPERTY', 'MOTOR CARRIER OF HOUSEHOLD GOODS', 'MOTOR CARRIER OF PASSENGERS', 'MOTOR CARRIER OF PROPERTY'];
+        function isPdfCat(t) {
+            var u = t.toUpperCase().replace(/\s+/g, ' ').trim(); return PDF_CATS.some(function (k) {
+                return u.replace(/\s+/g, ' ').includes(k);
+            });
+        }
+
+        function cleanAddr(a) { return a.replace(/\s+(?:US|USA)\s*$/i, '').trim(); }
+
+        function cleanPhone(p) {
+            var d = p.replace(/\D/g, '');
+            if (d.startsWith('1') && d.length === 11) return '+1 (' + d.substr(1, 3) + ') ' + d.substr(4, 3) + '-' + d.substr(7);
+            if (d.length === 10) return '(' + d.substr(0, 3) + ') ' + d.substr(3, 3) + '-' + d.substr(6);
+            return p;
+        }
+
+        function findDateText(s) {
+            if (!s) return '';
+            var m = String(s).match(/\b(?:\d{2}[\/-]\d{2}[\/-]\d{4}|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})\b/);
+            return m ? m[0] : '';
+        }
+
+        function stripDateText(s) {
+            if (!s) return '';
+            return String(s)
+                .replace(/\b(?:\d{2}[\/-]\d{2}[\/-]\d{4}|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})\b/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function fillMissingFromRow(rec, rowTxt, bkts) {
+            if (!rec.date) rec.date = findDateText((bkts && bkts.date ? bkts.date.join(' ') : '') + ' ' + rowTxt);
+            if (!rec.name && bkts && bkts.name && bkts.name.length) rec.name = bkts.name.join(' ').trim();
+            if (rec.name) rec.name = stripDateText(rec.name);
+            if (!rec.officer && bkts && bkts.officer && bkts.officer.length) rec.officer = bkts.officer.join(' ').trim();
+            if (!rec.phone && bkts && bkts.phone && bkts.phone.length) rec.phone = cleanPhone(bkts.phone.join(' ').trim());
+            if ((!rec.address || !rec.address.trim()) && bkts && bkts.address && bkts.address.length) rec.address = cleanAddr(bkts.address.join(' ').trim());
+            applyStateZip(rec, ((bkts && bkts.address ? bkts.address.join(' ') : '') + ' ' + rowTxt).trim());
+        }
+
+        function extractStatZip(rec) {
+            applyStateZip(rec, rec.address);
+        }
+
+        async function parsePdf() {
+            setSt('Reading PDF...');
+            var ab = await pdfFile.arrayBuffer();
+            var pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+            var total = pdf.numPages;
+            var curCat = '', colX = null, colW = null, lastRec = null;
+
+            for (var p = 1; p <= total; p++) {
+                setP(5 + (p / total) * 88); setSt('Page ' + p + '/' + total);
+                await new Promise(function (r) { setTimeout(r, 0); });
+                var page = await pdf.getPage(p);
+                var cont = await page.getTextContent();
+
+                // Collect items with x,y position
+                var items = cont.items
+                    .filter(function (it) { return it.str && it.str.trim(); })
+                    .map(function (it) { return { s: it.str.trim(), x: Math.round(it.transform[4]), y: Math.round(it.transform[5]) }; });
+
+                // Group into rows by Y (3px buckets)
+                var rowMap = {};
+
+                items.forEach(function (it) {
+                    var k = Math.round(it.y / 6) * 6;
+
+                    if (!rowMap[k]) {
+                        rowMap[k] = [];
+                    }
+
+                    rowMap[k].push(it);
+                });
+                // Sort Y descending = top of page first
+                var ys = Object.keys(rowMap).map(Number).sort(function (a, b) { return b - a; });
+
+                for (var yi = 0; yi < ys.length; yi++) {
+                    var y = ys[yi];
+                    var row = rowMap[y].slice().sort(function (a, b) { return a.x - b.x; });
+                    var rowTxt = row.map(function (r) { return r.s; }).join(' ').trim();
+                    if (!rowTxt || rowTxt.length < 2) continue;
+                    if (/^Run (Date|Time)|^U\.S\. Dept|^FMCSA Register|^The FMCSA|^Page \d|^Disclaimer/.test(rowTxt)) continue;
+
+                    // Category header
+                    if (isPdfCat(rowTxt)) {
+                        curCat = rowTxt.replace(/\s+/g, ' ').trim();
+                        colX = null; colW = null;
+                        continue;
+                    }
+
+                    // Column header row
+                    if (rowTxt.includes('USDOT') && (rowTxt.includes('Legal') || rowTxt.includes('Business') || rowTxt.includes('Name'))) {
+                        colX = {};
+                        row.forEach(function (it) {
+                            var t = it.s.toUpperCase();
+                            if (t.includes('USDOT')) colX.usdot = it.x;
+                            else if (t.includes('LEGAL') || (t.includes('BUSINESS') && t.includes('NAME'))) colX.name = it.x;
+                            else if (t.includes('FILING') || t.includes('DATE')) colX.date = it.x;
+                            else if (t.includes('MAILING') || t.includes('ADDRESS')) colX.address = it.x;
+                            else if (t.includes('OFFICER')) colX.officer = it.x;
+                            else if (t.includes('TELEPHONE') || t.includes('PHONE')) colX.phone = it.x;
+                        });
+                        // Right-edge boundaries: each col ends just before next col starts
+                        var sorted = Object.entries(colX).sort(function (a, b) { return a[1] - b[1]; });
+                        colW = {};
+                        sorted.forEach(function (kv, i) {
+                            colW[kv[0]] = i + 1 < sorted.length ? sorted[i + 1][1] - 1 : 99999;
+                        });
+                        continue;
+                    }
+
+                    if (!curCat || !colX) continue;
+
+                    // Assign each token to column using strict x-range
+                    var bkts = { usdot: [], name: [], date: [], address: [], officer: [], phone: [] };
+                    function assignToken(it) {
+                        var cols = Object.entries(colX);
+                        for (var ci = 0; ci < cols.length; ci++) {
+                            var col = cols[ci][0], cx = cols[ci][1];
+                            var cw = colW[col] || cx + 300;
+                            if (it.x >= cx - 15 && it.x < cw + 10) { bkts[col].push(it.s); return; }
+                        }
+                        // Fallback: nearest column (max 120px gap)
+                        var best = null, bestD = 120;
+                        cols.forEach(function (kv) { var d = Math.abs(it.x - kv[1]); if (d < bestD) { bestD = d; best = kv[0]; } });
+                        if (best) bkts[best].push(it.s);
+                    }
+                    row.forEach(assignToken);
+
+                    var idStr = bkts.usdot.join('').replace(/\D/g, '').trim();
+
+                    var isNew = idStr.length > 0;
+
+                    if (isNew) {
+                        var rec = {
+                            id: idStr,
+                            name: stripDateText(bkts.name.join(' ').trim()),
+                            date: findDateText(bkts.date.join(' ')) || findDateText(rowTxt),
+                            address: cleanAddr(bkts.address.join(' ').trim()),
+                            officer: bkts.officer.join(' ').trim(),
+                            phone: cleanPhone(bkts.phone.join(' ').trim()),
+                            city: '', state: '', zip: '',
+                            category: curCat
+                        };
+                        fillMissingFromRow(rec, rowTxt, bkts);
+                        extractStatZip(rec);
+                        allData.push(rec);
+                        lastRec = rec;
+                    } else if (lastRec && idStr === '' && !isPdfCat(rowTxt)) {
+                        // Continuation row — append to last record's fields
+                        // Try to recover missing filing date
+                        if (!lastRec.date) {
+                            var dt = findDateText(rowTxt);
+                            if (dt) lastRec.date = dt;
+                        }
+                        fillMissingFromRow(lastRec, rowTxt, bkts);
+                        if (bkts.name.length && bkts.name.join(' ').length < 60) lastRec.name = stripDateText((lastRec.name + ' ' + bkts.name.join(' ')).trim());
+                        if (bkts.address.length) {
+                            var extra = bkts.address.join(' ').trim();
+                            lastRec.address = cleanAddr((lastRec.address + ' ' + extra).trim());
+                        }
+                        if (bkts.officer.length) lastRec.officer = (lastRec.officer + ' ' + bkts.officer.join(' ')).trim();
+                        if (bkts.phone.length && !lastRec.phone) lastRec.phone = cleanPhone(bkts.phone.join(' ').trim());
+                        // Re-extract state after address gets updated
+                        if (!lastRec.state || !lastRec.zip) extractStatZip(lastRec);
+                    }
+                }
+            }
+        }
+
+        /* ── CATEGORY UI ── */
+        function buildCatUI(cats) {
+            var cl = document.getElementById('catList');
+            if (!cats.length) { cl.innerHTML = '<div class="cat-empty">No categories found</div>'; return; }
+            cl.innerHTML = cats.map(function (c, i) { return '<div class="cat-item"><input type="checkbox" id="cc' + i + '" value="' + esc(c) + '" checked><label for="cc' + i + '">' + esc(c) + '</label><span class="cat-count" id="ck' + hk(c) + '">-</span></div>'; }).join('');
+            document.getElementById('catSel').innerHTML = '<option value="">All Categories</option>' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+            cl.addEventListener('change', doFilter);
+        }
+        function updateCatCounts(counts) {
+            Object.entries(counts).forEach(function (e) { var el = document.getElementById('ck' + hk(e[0])); if (el) el.textContent = e[1]; });
+            document.getElementById('catSel').innerHTML = '<option value="">All Categories</option>' + Object.keys(counts).map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+        }
+
+        /* ── FILTER & SORT ── */
+        function doFilter() {
+            var q = document.getElementById('srch').value.toLowerCase();
+            var cv = document.getElementById('catSel').value.toLowerCase();
+            var sv = document.getElementById('stSel').value.toUpperCase();
+            var ckd = Array.from(document.querySelectorAll('#catList input:checked')).map(function (i) { return i.value.toLowerCase(); });
+            filteredData = allData.filter(function (r) {
+                var rc = r.category.toLowerCase();
+                var inCk = ckd.length === 0 || ckd.some(function (c) { return rc.includes(c) || c.includes(rc.substring(0, 18)); });
+                var inCv = !cv || rc.includes(cv) || cv.includes(rc.substring(0, 18));
+                var inSt = !sv || resolvedState(r) === sv;
+                if (!inCk || !inCv || !inSt) return false;
+                if (!q) return true;
+                return [r.id, r.name, r.date, r.address, r.city, r.state, r.zip, r.officer, r.phone, r.category].join(' ').toLowerCase().includes(q);
+            });
+            if (srtCol) applySort();
+            renderTbl(filteredData); updStats(filteredData);
+        }
+        function clearF() {
+            document.getElementById('srch').value = '';
+            document.getElementById('catSel').value = '';
+            document.getElementById('stSel').value = '';
+            document.querySelectorAll('#catList input[type=checkbox]').forEach(function (c) { c.checked = true; });
+            doFilter();
+        }
+        function srtBy(col) {
+            if (srtCol === col) srtDir *= -1; else { srtCol = col; srtDir = 1; }
+            document.querySelectorAll('thead th').forEach(function (t) { t.classList.remove('asc', 'desc'); });
+            var map = { id: 0, name: 1, date: 2, officer: 3, phone: 4, state: 6, category: 7 };
+            var idx = map[col];
+            if (idx != null) { var ths = document.querySelectorAll('thead th'); if (ths[idx]) ths[idx].classList.add(srtDir === 1 ? 'asc' : 'desc'); }
+            applySort(); renderTbl(filteredData);
+        }
+        function applySort() {
+            filteredData.sort(function (a, b) {
+                var av = (a[srtCol] || '').toLowerCase(), bv = (b[srtCol] || '').toLowerCase();
+                return av < bv ? -srtDir : av > bv ? srtDir : 0;
+            });
+        }
+
+        /* ── RENDER ── */
+        function renderTbl(data) {
+            var q = document.getElementById('srch').value;
+            var tb = document.getElementById('tBody');
+            if (!data.length) {
+                tb.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">&#128269;</div><div class="empty-title">No records</div><div class="empty-sub">Adjust search or filters.</div></div></td></tr>';
+                document.getElementById('resCnt').textContent = ''; return;
+            }
+            document.getElementById('resCnt').textContent = data.length.toLocaleString() + ' records';
+            tb.innerHTML = data.map(function (r) {
+                var addr = r.address || '—';
+                var ph = r.phone && r.phone.trim() ? r.phone : '—';
+                var phEmpty = (!r.phone || !r.phone.trim());
+                var st = resolvedState(r);
+                return '<tr>' +
+                    '<td class="td-id">' + hi(r.id, q) + '</td>' +
+                    '<td class="td-name">' + hi(r.name || '—', q) + '</td>' +
+                    '<td class="td-date">' + hi(r.date || '—', q) + '</td>' +
+                    '<td class="td-off c-off">' + hi(r.officer || '—', q) + '</td>' +
+                    '<td class="td-ph' + (phEmpty ? ' empty' : '') + '">' + hi(ph, q) + '</td>' +
+                    '<td class="td-addr c-addr">' + hi(addr, q) + '</td>' +
+                    '<td class="td-state"><span class="st-badge' + (st ? '' : ' empty') + '">' + (st ? hi(st, q) : '—') + '</span></td>' +
+                    '<td><span class="cat-tag ' + catCls(r.category || '') + '">' + hi(r.category || '—', q) + '</span></td>' +
+                    '</tr>';
+            }).join('');
+        }
+        function hi(t, q) {
+            if (!t) return '';
+
+            var s = String(t)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+
+            if (!q || !q.trim()) return s;
+
+            var escQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+            try {
+                return s.replace(
+                    new RegExp('(' + escQ + ')', 'gi'),
+                    '<mark>$1</mark>'
+                );
+            } catch (e) {
+                return s;
+            }
+        }
+        function catCls(c) { var u = c.toUpperCase(); if (u.includes('BROKER')) return 'ct-broker'; if (u.includes('FREIGHT')) return 'ct-freight'; if (u.includes('PASSENGER')) return 'ct-passenger'; if (u.includes('ENTERPRISE')) return 'ct-enterprise'; return 'ct-property'; }
+        function updStats(data) {
+            document.getElementById('sTotal').textContent = allData.length.toLocaleString();
+            document.getElementById('sCats').textContent = new Set(allData.map(function (r) { return r.category; })).size;
+            document.getElementById('sPhone').textContent = allData.filter(function (r) { return r.phone && r.phone.trim() && r.phone !== '—'; }).length.toLocaleString();
+            document.getElementById('sShow').textContent = data.length.toLocaleString();
+        }
+
+        /* ── EXCEL ── */
+        function dlExcel() {
+            if (!filteredData.length) { toast2('No data to export', 'err'); return; }
+            var isPdf = mode === 'pdf';
+            var hdrs = isPdf
+                ? ['USDOT Number', 'Legal Business Name', 'Filing Date', 'Company Officer', 'Business Telephone', 'Mailing Address', 'State', 'ZIP', 'Carrier Category']
+                : ['MC Number', 'Company Name', 'Filing Date', 'Contact Name', 'Phone', 'Address', 'City', 'State', 'Zip', 'Carrier Type'];
+            var rows = filteredData.map(function (r) {
+                var st = resolvedState(r);
+                return isPdf
+                    ? [r.id, r.name, r.date, r.officer, r.phone, r.address, st, r.zip, r.category]
+                    : [r.id, r.name, r.date, r.officer, r.phone, r.address, r.city, st, r.zip, r.category];
+            });
+            var ws = XLSX.utils.aoa_to_sheet([hdrs].concat(rows));
+            ws['!cols'] = isPdf
+                ? [{ wch: 12 }, { wch: 40 }, { wch: 11 }, { wch: 28 }, { wch: 18 }, { wch: 44 }, { wch: 5 }, { wch: 11 }, { wch: 40 }]
+                : [{ wch: 12 }, { wch: 38 }, { wch: 11 }, { wch: 26 }, { wch: 16 }, { wch: 38 }, { wch: 20 }, { wch: 5 }, { wch: 10 }, { wch: 50 }];
+            for (var c = 0; c < hdrs.length; c++) {
+                var ref = XLSX.utils.encode_cell({ r: 0, c: c });
+
+                if (ws[ref]) {
+                    ws[ref].s = {
+                        font: { bold: true }
+                    };
+                }
+            } var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'FMCSA Carriers');
+            XLSX.writeFile(wb, 'FMCSA_Carriers_' + new Date().toISOString().split('T')[0] + '.xlsx');
+            toast2('Exported ' + filteredData.length + ' records', 'ok');
+        }
+
+        /* ── HELPERS ── */
+        function setP(v) { document.getElementById('progFill').style.width = v + '%'; }
+        function setSt(m) { document.getElementById('statTxt').textContent = m; }
+        function hk(s) { return s.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 22); }
+        function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        var _tt;
+        function toast2(m, t) {
+            var el = document.getElementById('toast'); el.textContent = m;
+            el.className = 'toast show' + (t ? ' ' + t : '');
+            clearTimeout(_tt); _tt = setTimeout(function () { el.classList.remove('show'); }, 3200);
+        }
+        function checkMob() {
+            var mob = window.innerWidth <= 768;
+            document.getElementById('dskTgl').style.display = mob ? 'none' : 'flex';
+            if (mob) { document.getElementById('sidebar').classList.remove('open'); document.getElementById('overlay').style.display = 'none'; }
+        }
+        window.addEventListener('resize', checkMob); checkMob();
+    </script>
+</body>
+
+</html>
